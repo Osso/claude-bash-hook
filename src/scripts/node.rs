@@ -14,6 +14,7 @@
 
 use crate::analyzer::Command;
 use crate::config::{Config, ExecContext, Permission, PermissionResult};
+use crate::shared::ask;
 use regex::Regex;
 use std::sync::OnceLock;
 
@@ -308,14 +309,6 @@ fn command_allowed(
 fn allow(reason: &str) -> PermissionResult {
     PermissionResult {
         permission: Permission::Allow,
-        reason: reason.to_string(),
-        suggestion: None,
-    }
-}
-
-fn ask(reason: &str) -> PermissionResult {
-    PermissionResult {
-        permission: Permission::Ask,
         reason: reason.to_string(),
         suggestion: None,
     }

@@ -9,6 +9,7 @@
 
 use crate::analyzer::Command;
 use crate::config::{Config, Permission, PermissionResult};
+use crate::shared::absolute_path;
 use std::path::Path;
 
 /// cp/mv/install/ln options that consume the following argument (separated
@@ -182,21 +183,22 @@ fn option_values(cmd: &Command, flags: &[&str]) -> Vec<String> {
             }
             continue;
         }
-        for flag in flags {
-            let Some(rest) = arg.strip_prefix(flag) else {
-                continue;
-            };
-            if flag.starts_with("--") {
-                if let Some(val) = rest.strip_prefix('=') {
-                    values.push(val.to_string());
-                }
-            } else if !rest.is_empty() {
-                values.push(rest.to_string()); // glued short: -oval
-            }
-            break;
-        }
+        values.extend(inline_option_value(arg, flags));
     }
     values
+}
+
+fn inline_option_value(arg: &str, flags: &[&str]) -> Option<String> {
+    for flag in flags {
+        let Some(rest) = arg.strip_prefix(flag) else {
+            continue;
+        };
+        if flag.starts_with("--") {
+            return rest.strip_prefix('=').map(str::to_string);
+        }
+        return (!rest.is_empty()).then(|| rest.to_string());
+    }
+    None
 }
 
 /// The output file of a `uniq` invocation: the second positional argument
@@ -227,43 +229,43 @@ fn uniq_output_target(cmd: &Command) -> Vec<String> {
     positionals.into_iter().nth(1).into_iter().collect()
 }
 
+const COMPRESSION_READ_ONLY_FLAGS: &[&str] = &[
+    "-c",
+    "--stdout",
+    "--to-stdout",
+    "-t",
+    "--test",
+    "-l",
+    "--list",
+    "-L",
+    "--license",
+    "-V",
+    "--version",
+    "-h",
+    "--help",
+];
+const COMPRESSION_OPTS_WITH_ARG: &[&str] = &[
+    "-S",
+    "--suffix",
+    "-T",
+    "--threads",
+    "-b",
+    "--block-size",
+    "-F",
+    "--format",
+    "-C",
+    "--check",
+];
+
 /// Targets of a compression command. The named files are compressed/decompressed
 /// in place (creating e.g. `foo.gz` and removing `foo`). Stdout/test/list modes
 /// don't touch a file path, so they have no targets (a `>` redirect, if any, is
 /// caught by the redirect guard).
 fn compression_targets(cmd: &Command) -> Vec<String> {
-    const READ_ONLY_FLAGS: &[&str] = &[
-        "-c",
-        "--stdout",
-        "--to-stdout",
-        "-t",
-        "--test",
-        "-l",
-        "--list",
-        "-L",
-        "--license",
-        "-V",
-        "--version",
-        "-h",
-        "--help",
-    ];
-    const OPTS_WITH_ARG: &[&str] = &[
-        "-S",
-        "--suffix",
-        "-T",
-        "--threads",
-        "-b",
-        "--block-size",
-        "-F",
-        "--format",
-        "-C",
-        "--check",
-    ];
-
     if cmd
         .args
         .iter()
-        .any(|a| READ_ONLY_FLAGS.contains(&a.as_str()))
+        .any(|a| COMPRESSION_READ_ONLY_FLAGS.contains(&a.as_str()))
     {
         return Vec::new();
     }
@@ -277,7 +279,7 @@ fn compression_targets(cmd: &Command) -> Vec<String> {
             }
             continue;
         }
-        if OPTS_WITH_ARG.contains(&arg.as_str()) {
+        if COMPRESSION_OPTS_WITH_ARG.contains(&arg.as_str()) {
             iter.next();
             continue;
         }
@@ -370,26 +372,11 @@ fn target_dir_from_arg(arg: &str) -> Option<String> {
     None
 }
 
-fn absolute_path(path: &str, virtual_cwd: Option<&str>) -> Option<String> {
-    if path.is_empty() || path.contains('\0') || path.contains('\n') {
-        return None;
-    }
-    if Path::new(path).is_absolute() {
-        return Some(path.to_string());
-    }
-    virtual_cwd.map(|cwd| format!("{}/{}", cwd.trim_end_matches('/'), path))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn make_cmd(name: &str, args: &[&str]) -> Command {
-        Command {
-            name: name.to_string(),
-            args: args.iter().map(|s| s.to_string()).collect(),
-        }
-    }
+    use crate::shared::make_cmd;
 
     fn cfg(patterns: &[&str]) -> Config {
         let list: Vec<String> = patterns.iter().map(|s| format!("\"{}\"", s)).collect();

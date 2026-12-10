@@ -96,12 +96,7 @@ fn resolve_path(path: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn make_cmd(name: &str, args: &[&str]) -> Command {
-        Command {
-            name: name.to_string(),
-            args: args.iter().map(|s| s.to_string()).collect(),
-        }
-    }
+    use crate::shared::make_cmd;
 
     #[test]
     fn magick_tmp_input_only() {

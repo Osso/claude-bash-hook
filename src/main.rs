@@ -22,6 +22,7 @@ mod redis;
 mod rewrite;
 mod rm;
 mod scripts;
+mod shared;
 mod sql;
 mod subagent_tracker;
 mod tar;

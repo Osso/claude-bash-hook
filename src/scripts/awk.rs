@@ -32,18 +32,8 @@ fn extract_awk_program(cmd: &Command) -> Option<String> {
             "-v" | "--assign" | "-F" | "--field-separator" => {
                 iter.next(); // option value, not the program
             }
-            _ if arg.starts_with("--") => {
-                if let Some(code) = arg.strip_prefix("--source=") {
-                    pieces.push(code.to_string());
-                }
-            }
             _ if arg.starts_with('-') && arg.len() > 1 => {
-                if let Some(code) = arg.strip_prefix("-e") {
-                    if !code.is_empty() {
-                        pieces.push(code.to_string());
-                    }
-                }
-                // Other glued short flags (-F:, -v x=1) carry no program text.
+                pieces.extend(inline_awk_source(arg).map(str::to_string));
             }
             _ => {
                 if first_positional.is_none() {
@@ -60,6 +50,13 @@ fn extract_awk_program(cmd: &Command) -> Option<String> {
         pieces.extend(first_positional);
     }
     (!pieces.is_empty()).then(|| pieces.join("\n"))
+}
+
+fn inline_awk_source(arg: &str) -> Option<&str> {
+    if arg.starts_with("--") {
+        return arg.strip_prefix("--source=");
+    }
+    arg.strip_prefix("-e").filter(|code| !code.is_empty())
 }
 
 /// True if the AWK program writes files, pipes to a command, or runs system().

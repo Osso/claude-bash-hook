@@ -13,7 +13,8 @@
 
 use crate::analyzer::Command;
 use crate::config::{Config, Permission, PermissionResult};
-use std::path::Path;
+use crate::shared::absolute_path;
+use crate::shared::ask;
 
 /// A side effect found in a sed script.
 #[derive(Debug, PartialEq)]
@@ -42,12 +43,11 @@ pub fn check_sed_script(
         }
     }
     for effect in &effects {
-        if let Effect::Write(name) = effect {
-            if let Some(abs) = absolute_path(name, virtual_cwd) {
-                if config.is_write_protected(&abs) {
-                    return Some(ask(&format!("sed writes to protected path {}", abs)));
-                }
-            }
+        if let Effect::Write(name) = effect
+            && let Some(abs) = absolute_path(name, virtual_cwd)
+            && config.is_write_protected(&abs)
+        {
+            return Some(ask(&format!("sed writes to protected path {}", abs)));
         }
     }
 
@@ -56,24 +56,6 @@ pub fn check_sed_script(
         reason: "read-only sed script".to_string(),
         suggestion: None,
     })
-}
-
-fn ask(reason: &str) -> PermissionResult {
-    PermissionResult {
-        permission: Permission::Ask,
-        reason: reason.to_string(),
-        suggestion: None,
-    }
-}
-
-fn absolute_path(path: &str, virtual_cwd: Option<&str>) -> Option<String> {
-    if path.is_empty() || path.contains('\0') || path.contains('\n') {
-        return None;
-    }
-    if Path::new(path).is_absolute() {
-        return Some(path.to_string());
-    }
-    virtual_cwd.map(|cwd| format!("{}/{}", cwd.trim_end_matches('/'), path))
 }
 
 /// Extract the inline sed script. Returns `None` for `-f file` (unreadable).
@@ -93,13 +75,10 @@ fn extract_sed_script(cmd: &Command) -> Option<String> {
             "-l" | "--line-length" => {
                 iter.next();
             }
-            _ if arg.starts_with("--expression=") => {
-                pieces.push(arg["--expression=".len()..].to_string());
+            _ if attached_sed_expression(arg).is_some() => {
+                pieces.extend(attached_sed_expression(arg).map(str::to_string));
             }
-            _ if arg.starts_with("-e") && arg.len() > 2 => {
-                pieces.push(arg[2..].to_string()); // glued -escript
-            }
-            _ if arg.starts_with("--file=") || arg.starts_with("-f") && arg.len() > 2 => {
+            _ if attached_sed_file(arg) => {
                 return None;
             }
             _ if arg.starts_with('-') && arg != "-" => {} // other flag (-n, -E, -s, -z, ...)
@@ -121,6 +100,15 @@ fn extract_sed_script(cmd: &Command) -> Option<String> {
             .collect::<Vec<_>>()
             .join("\n")
     })
+}
+
+fn attached_sed_expression(arg: &str) -> Option<&str> {
+    arg.strip_prefix("--expression=")
+        .or_else(|| arg.strip_prefix("-e").filter(|s| !s.is_empty()))
+}
+
+fn attached_sed_file(arg: &str) -> bool {
+    arg.starts_with("--file=") || arg.starts_with("-f") && arg.len() > 2
 }
 
 /// Strip one layer of matching surrounding quotes (the bash analyzer keeps the

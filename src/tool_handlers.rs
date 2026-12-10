@@ -66,31 +66,8 @@ fn handle_write_edit(hook_input: &HookInput, config: &Config, is_subagent: bool,
     if check_main_thread_block(hook_input, config, is_subagent, harness) {
         return;
     }
-    if let Some(ref path) = hook_input.tool_input.file_path {
-        if let Some(result) = check_write_path(path) {
-            output_decision(&result.0, &result.1, None, harness, supports_updated_input);
-            return;
-        }
-        if config.is_write_protected(path) {
-            output_decision(
-                "ask",
-                &format!("{} to protected path {}", hook_input.tool_name, path),
-                None,
-                harness,
-                supports_updated_input,
-            );
-            return;
-        }
-        if config.is_write_allowed(path) {
-            output_decision(
-                "allow",
-                &format!("{} to allowed path {}", hook_input.tool_name, path),
-                None,
-                harness,
-                supports_updated_input,
-            );
-            return;
-        }
+    if emit_explicit_write_decision(hook_input, config, harness) {
+        return;
     }
     let result = apply_access_mode_result(
         PermissionResult {
@@ -112,6 +89,37 @@ fn handle_write_edit(hook_input: &HookInput, config: &Config, is_subagent: bool,
         }
         Permission::Passthrough => {}
     }
+}
+
+fn emit_explicit_write_decision(hook_input: &HookInput, config: &Config, harness: Harness) -> bool {
+    let supports_updated_input = hook_input.supports_updated_input;
+    if let Some(ref path) = hook_input.tool_input.file_path {
+        if let Some(result) = check_write_path(path) {
+            output_decision(result.0, &result.1, None, harness, supports_updated_input);
+            return true;
+        }
+        if config.is_write_protected(path) {
+            output_decision(
+                "ask",
+                &format!("{} to protected path {}", hook_input.tool_name, path),
+                None,
+                harness,
+                supports_updated_input,
+            );
+            return true;
+        }
+        if config.is_write_allowed(path) {
+            output_decision(
+                "allow",
+                &format!("{} to allowed path {}", hook_input.tool_name, path),
+                None,
+                harness,
+                supports_updated_input,
+            );
+            return true;
+        }
+    }
+    false
 }
 
 /// Handle Read tool. Emits a decision when the path is on the ask-list or

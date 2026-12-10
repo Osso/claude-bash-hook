@@ -4,6 +4,7 @@
 
 use crate::analyzer::Command;
 use crate::config::{Config, Permission, PermissionResult};
+use crate::shared::ask;
 use std::path::Path;
 use std::process::Command as ProcessCommand;
 
@@ -80,14 +81,6 @@ fn ask_if_target_protected(
         }
     }
     None
-}
-
-fn ask(reason: &str) -> PermissionResult {
-    PermissionResult {
-        permission: Permission::Ask,
-        reason: reason.to_string(),
-        suggestion: None,
-    }
 }
 
 /// True if writing to `path` (or a child, for directories) is protected.

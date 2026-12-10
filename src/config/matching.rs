@@ -287,12 +287,20 @@ impl Config {
             return true;
         }
 
-        // Check remaining parts against args
-        // Collect all non-flag args (subcommands)
+        self.matches_remaining_parts(&parts[1..], name, args, rule_opts)
+    }
+
+    fn matches_remaining_parts(
+        &self,
+        parts: &[&str],
+        name: &str,
+        args: &[String],
+        rule_opts: &[String],
+    ) -> bool {
         let subcommands = self.find_subcommands(name, args, rule_opts);
         let mut subcommand_idx = 0;
 
-        for part in &parts[1..] {
+        for part in parts {
             if part.starts_with('-') {
                 // This is a flag - check if it's in args
                 if !self.has_flag(args, part) {

@@ -59,12 +59,7 @@ fn collect_run_subcommand(args: &[String], opts_with_args: &[&str]) -> Option<Ve
 mod tests {
     use super::*;
 
-    fn make_cmd(name: &str, args: &[&str]) -> Command {
-        Command {
-            name: name.to_string(),
-            args: args.iter().map(|s| s.to_string()).collect(),
-        }
-    }
+    use crate::shared::make_cmd;
 
     #[test]
     fn test_kitty_remote_run() {

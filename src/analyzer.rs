@@ -39,25 +39,13 @@ pub fn analyze(cmd: &str) -> AnalysisResult {
 
     let language = tree_sitter_bash::LANGUAGE;
     if let Err(e) = parser.set_language(&language.into()) {
-        return AnalysisResult {
-            commands: vec![],
-            write_redirects: vec![],
-            var_values: HashMap::new(),
-            success: false,
-            error: Some(format!("Failed to set language: {}", e)),
-        };
+        return failed_analysis(format!("Failed to set language: {}", e));
     }
 
     let tree = match parser.parse(cmd, None) {
         Some(tree) => tree,
         None => {
-            return AnalysisResult {
-                commands: vec![],
-                write_redirects: vec![],
-                var_values: HashMap::new(),
-                success: false,
-                error: Some("Failed to parse command".to_string()),
-            };
+            return failed_analysis("Failed to parse command".to_string());
         }
     };
 
@@ -66,13 +54,7 @@ pub fn analyze(cmd: &str) -> AnalysisResult {
     // Check for syntax errors in the parse tree
     if root.has_error() {
         let error_msg = find_syntax_error(root, cmd.as_bytes());
-        return AnalysisResult {
-            commands: vec![],
-            write_redirects: vec![],
-            var_values: HashMap::new(),
-            success: false,
-            error: Some(error_msg),
-        };
+        return failed_analysis(error_msg);
     }
 
     let mut commands = Vec::new();
@@ -90,6 +72,16 @@ pub fn analyze(cmd: &str) -> AnalysisResult {
         var_values,
         success: true,
         error: None,
+    }
+}
+
+fn failed_analysis(error: String) -> AnalysisResult {
+    AnalysisResult {
+        commands: vec![],
+        write_redirects: vec![],
+        var_values: HashMap::new(),
+        success: false,
+        error: Some(error),
     }
 }
 
