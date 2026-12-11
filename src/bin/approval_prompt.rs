@@ -27,10 +27,10 @@ use log::{info, warn};
 use rmcp::{
     ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
-    model::{ServerCapabilities, ServerInfo},
-    service::{RequestContext, RoleServer},
+    model::{ServerCapabilities, ServerConfig},
+    service::{ElicitationMode, RequestContext, RoleServer},
     tool, tool_handler, tool_router,
-    transport::stdio,
+    transport::io::stdio,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -254,8 +254,8 @@ mod config_writer {
 /// client doesn't support elicitation, callers fall back to allow-once.
 mod elicit {
     use rmcp::model::{
-        CreateElicitationRequestParam, ElicitationAction, ElicitationSchema, EnumSchema,
-        PrimitiveSchema,
+        ElicitRequestParams, ElicitationAction, ElicitationSchema, EnumSchema, LegacyEnumSchema,
+        PrimitiveSchemaDefinition,
     };
 
     pub const CHOICE_KEY: &str = "choice";
@@ -292,25 +292,29 @@ mod elicit {
         }
     }
 
-    pub fn build_request(tool: &str, target: &str, hint: &str) -> CreateElicitationRequestParam {
-        let enum_schema = EnumSchema::new(vec![
+    pub fn build_request(tool: &str, target: &str, hint: &str) -> ElicitRequestParams {
+        let mut enum_schema = LegacyEnumSchema::new(vec![
             CHOICE_DENY.to_string(),
             CHOICE_ONCE.to_string(),
             CHOICE_ALWAYS.to_string(),
-        ])
-        .enum_names(vec![
+        ]);
+        enum_schema.enum_names = Some(vec![
             "Deny".to_string(),
             "Allow once".to_string(),
             "Always allow".to_string(),
-        ])
-        .description("What should happen with this tool call?");
+        ]);
+        enum_schema.description = Some("What should happen with this tool call?".into());
 
         let schema = ElicitationSchema::builder()
-            .required_property(CHOICE_KEY, PrimitiveSchema::Enum(enum_schema))
+            .required_property(
+                CHOICE_KEY,
+                PrimitiveSchemaDefinition::Enum(EnumSchema::Legacy(enum_schema)),
+            )
             .build()
             .expect("static schema is valid");
 
-        CreateElicitationRequestParam {
+        ElicitRequestParams::FormElicitationParams {
+            meta: None,
             message: format_message(tool, target, hint),
             requested_schema: schema,
         }
@@ -333,6 +337,7 @@ mod elicit {
                     _ => None,
                 }
             }
+            _ => None,
         }
     }
 }
@@ -368,7 +373,11 @@ impl ApprovalServer {
             return Self::allow_once(params);
         };
 
-        if !ctx.peer.supports_elicitation() {
+        if !ctx
+            .peer
+            .supported_elicitation_modes()
+            .contains(&ElicitationMode::Form)
+        {
             warn!("client does not support elicitation; allow-once");
             return Self::allow_once(params);
         }
@@ -595,16 +604,11 @@ impl ApprovalServer {
 
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for ApprovalServer {
-    fn get_info(&self) -> ServerInfo {
-        ServerInfo {
-            instructions: Some(
-                "Permission prompt callback. Wire via: \
-                 claude --permission-prompt-tool mcp__claude-bash-hook-approval__approval_prompt"
-                    .into(),
-            ),
-            capabilities: ServerCapabilities::builder().enable_tools().build(),
-            ..Default::default()
-        }
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_instructions(
+            "Permission prompt callback. Wire via: \
+                 claude --permission-prompt-tool mcp__claude-bash-hook-approval__approval_prompt",
+        )
     }
 }
 

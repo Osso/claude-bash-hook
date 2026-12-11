@@ -294,8 +294,14 @@ fn elicit_message_truncates_long_targets() {
 #[test]
 fn elicit_request_schema_has_three_choices() {
     let req = elicit::build_request("Bash", "ls", "hint");
+    let rmcp::model::ElicitRequestParams::FormElicitationParams {
+        requested_schema, ..
+    } = req
+    else {
+        panic!("expected form elicitation params");
+    };
     // Serialize and inspect — the schema must include all three enum values.
-    let json = serde_json::to_value(&req.requested_schema).unwrap();
+    let json = serde_json::to_value(&requested_schema).unwrap();
     let choice = &json["properties"]["choice"];
     let values = choice["enum"].as_array().unwrap();
     let strings: Vec<&str> = values.iter().filter_map(|v| v.as_str()).collect();
