@@ -19,6 +19,19 @@ use crate::tar;
 use crate::tee;
 use crate::wrappers;
 
+/// Per-command checking state threaded through a command chain.
+#[derive(Clone, Copy)]
+struct CheckContext<'a> {
+    ctx: ExecContext,
+    virtual_cwd: Option<&'a str>,
+    initial_cwd: Option<&'a str>,
+    has_uncertain_flow: bool,
+    piped_query: Option<&'a str>,
+    full_command: Option<&'a str>,
+    is_remote: bool,
+    depth: u32,
+}
+
 /// Analyze a command and return the most restrictive permission
 pub fn analyze_command(
     command: &str,
@@ -55,19 +68,17 @@ pub fn analyze_with_piped_query(
 
     for cmd in &resolved {
         let local_piped_query = extract_piped_query(prev_cmd);
-        let piped_query = local_piped_query.as_deref().or(outer_piped_query);
-        let result = check_single_command(
-            cmd,
-            config,
+        let context = CheckContext {
             ctx,
-            virtual_cwd.as_deref(),
+            virtual_cwd: virtual_cwd.as_deref(),
             initial_cwd,
             has_uncertain_flow,
-            piped_query,
-            Some(command),
+            piped_query: local_piped_query.as_deref().or(outer_piped_query),
+            full_command: Some(command),
             is_remote,
             depth,
-        );
+        };
+        let result = check_single_command(cmd, config, context);
         most_restrictive = Some(merge_restrictive(most_restrictive, result));
         update_virtual_cwd(&mut virtual_cwd, cmd, has_uncertain_flow);
         prev_cmd = Some(cmd);
@@ -228,7 +239,20 @@ pub fn analyze_nushell_command(
 
     let mut most_restrictive: Option<PermissionResult> = None;
     for cmd in &analysis.commands {
-        let result = check_single_command(cmd, config, ctx, cwd, cwd, false, None, None, false, 0);
+        let result = check_single_command(
+            cmd,
+            config,
+            CheckContext {
+                ctx,
+                virtual_cwd: cwd,
+                initial_cwd: cwd,
+                has_uncertain_flow: false,
+                piped_query: None,
+                full_command: None,
+                is_remote: false,
+                depth: 0,
+            },
+        );
         most_restrictive = Some(merge_restrictive(most_restrictive, result));
     }
 
@@ -279,10 +303,11 @@ fn update_virtual_cwd(
     cmd: &analyzer::Command,
     has_uncertain_flow: bool,
 ) {
-    if !has_uncertain_flow && cmd.name == "cd" {
-        if let Some(dir) = cmd.args.first() {
-            *virtual_cwd = Some(dir.clone());
-        }
+    if !has_uncertain_flow
+        && cmd.name == "cd"
+        && let Some(dir) = cmd.args.first()
+    {
+        *virtual_cwd = Some(dir.clone());
     }
 }
 
@@ -313,14 +338,16 @@ pub(crate) fn analyze_literal_command(
     let result = check_single_command(
         &command,
         config,
-        ctx,
-        virtual_cwd,
-        initial_cwd,
-        false,
-        None,
-        None,
-        false,
-        0,
+        CheckContext {
+            ctx,
+            virtual_cwd,
+            initial_cwd,
+            has_uncertain_flow: false,
+            piped_query: None,
+            full_command: None,
+            is_remote: false,
+            depth: 0,
+        },
     );
     allow_in_bypass(result, ctx)
 }
@@ -368,21 +395,22 @@ fn find_relative_write_target(command: &analyzer::Command) -> Option<String> {
 fn check_single_command(
     cmd: &analyzer::Command,
     config: &Config,
-    ctx: ExecContext,
-    virtual_cwd: Option<&str>,
-    initial_cwd: Option<&str>,
-    has_uncertain_flow: bool,
-    piped_query: Option<&str>,
-    full_command: Option<&str>,
-    is_remote: bool,
-    depth: u32,
+    context: CheckContext<'_>,
 ) -> PermissionResult {
+    let CheckContext {
+        ctx,
+        virtual_cwd,
+        initial_cwd,
+        has_uncertain_flow,
+        piped_query,
+        full_command,
+        is_remote,
+        depth: _,
+    } = context;
     if let Some(result) = check_docker_compose(cmd, is_remote) {
         return result;
     }
-    if let Some(result) =
-        check_wrapper(cmd, config, ctx, virtual_cwd, piped_query, is_remote, depth)
-    {
+    if let Some(result) = check_wrapper(cmd, config, context) {
         return result;
     }
     if !is_remote && let Some(result) = check_inplace_edit(cmd) {
@@ -435,65 +463,47 @@ fn check_docker_compose(cmd: &analyzer::Command, is_remote: bool) -> Option<Perm
 fn check_wrapper(
     cmd: &analyzer::Command,
     config: &Config,
-    ctx: ExecContext,
-    virtual_cwd: Option<&str>,
-    piped_query: Option<&str>,
-    is_remote: bool,
-    depth: u32,
+    context: CheckContext<'_>,
 ) -> Option<PermissionResult> {
-    let unwrap_result = wrappers::unwrap_command(cmd, config, depth)?;
+    let unwrap_result = wrappers::unwrap_command(cmd, config, context.depth)?;
     let host = unwrap_result.host.as_deref();
 
     if let Some(inner) = unwrap_result.inner_command.as_deref() {
         return Some(check_wrapper_inner_command(
             cmd,
             config,
-            ctx,
-            virtual_cwd,
-            piped_query,
-            is_remote,
-            depth,
+            context,
             inner,
             &unwrap_result.wrapper,
             host,
         ));
     }
 
-    host.map(|_| wrapper_host_result(cmd, config, host, ctx))
+    host.map(|_| wrapper_host_result(cmd, config, host, context.ctx))
 }
 
 fn check_wrapper_inner_command(
     cmd: &analyzer::Command,
     config: &Config,
-    ctx: ExecContext,
-    virtual_cwd: Option<&str>,
-    piped_query: Option<&str>,
-    is_remote: bool,
-    depth: u32,
+    context: CheckContext<'_>,
     inner: &str,
     wrapper: &str,
     host: Option<&str>,
 ) -> PermissionResult {
-    if let Some(host) = host {
-        if config.host_skips_inner(&cmd.name, &cmd.args, host) {
-            return wrapper_host_result(cmd, config, Some(host), ctx);
-        }
+    if let Some(host) = host
+        && config.host_skips_inner(&cmd.name, &cmd.args, host)
+    {
+        return wrapper_host_result(cmd, config, Some(host), context.ctx);
     }
-    let inner_result = analyze_wrapper_inner(
-        inner,
-        wrapper,
-        config,
-        ctx,
-        virtual_cwd,
-        piped_query,
-        is_remote,
-        host.is_some(),
-        depth,
-    );
+    let inner_context = CheckContext {
+        is_remote: context.is_remote || host.is_some(),
+        ..context
+    };
+    let inner_result = analyze_wrapper_inner(inner, wrapper, config, inner_context);
     let Some(_) = host else {
         return inner_result;
     };
-    let host_result = wrapper_host_result(cmd, config, host, ctx);
+    let host_result = wrapper_host_result(cmd, config, host, context.ctx);
     more_restrictive_result(inner_result, host_result)
 }
 
@@ -501,24 +511,19 @@ fn analyze_wrapper_inner(
     inner: &str,
     wrapper: &str,
     config: &Config,
-    ctx: ExecContext,
-    virtual_cwd: Option<&str>,
-    piped_query: Option<&str>,
-    is_remote: bool,
-    has_host: bool,
-    depth: u32,
+    context: CheckContext<'_>,
 ) -> PermissionResult {
     if wrapper == "nu" {
-        return analyze_nushell_command(inner, config, ctx, virtual_cwd);
+        return analyze_nushell_command(inner, config, context.ctx, context.virtual_cwd);
     }
     analyze_with_piped_query(
         inner,
         config,
-        ctx,
-        virtual_cwd,
-        piped_query,
-        is_remote || has_host,
-        wrapper_depth(wrapper, depth),
+        context.ctx,
+        context.virtual_cwd,
+        context.piped_query,
+        context.is_remote,
+        wrapper_depth(wrapper, context.depth),
     )
 }
 

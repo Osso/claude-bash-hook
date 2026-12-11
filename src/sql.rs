@@ -106,8 +106,8 @@ fn check_query_readonly(query: &str) -> PermissionResult {
 
 /// Extract query from mysql/mariadb command
 fn extract_mysql_query(cmd: &Command) -> Option<String> {
-    let mut iter = cmd.args.iter().enumerate();
-    while let Some((idx, arg)) = iter.next() {
+    let iter = cmd.args.iter().enumerate();
+    for (idx, arg) in iter {
         if arg == "-e" || arg == "--execute" {
             // Check if next arg starts with escaped quote - if so, join until closing quote
             if let Some(next) = cmd.args.get(idx + 1) {
@@ -120,10 +120,10 @@ fn extract_mysql_query(cmd: &Command) -> Option<String> {
                 return Some(next.clone());
             }
             return None;
-        } else if arg.starts_with("-e") {
-            return Some(arg[2..].to_string());
-        } else if arg.starts_with("--execute=") {
-            return Some(arg[10..].to_string());
+        } else if let Some(query) = arg.strip_prefix("-e") {
+            return Some(query.to_string());
+        } else if let Some(query) = arg.strip_prefix("--execute=") {
+            return Some(query.to_string());
         }
     }
     None
@@ -177,8 +177,8 @@ pub fn check_sqlite3_query(cmd: &Command) -> Option<PermissionResult> {
 
 /// Extract query from clickhouse-client command
 fn extract_clickhouse_query(cmd: &Command) -> Option<String> {
-    let mut iter = cmd.args.iter().enumerate();
-    while let Some((idx, arg)) = iter.next() {
+    let iter = cmd.args.iter().enumerate();
+    for (idx, arg) in iter {
         if arg == "-q" || arg == "--query" {
             // Check if next arg starts with escaped quote - if so, join until closing quote
             if let Some(next) = cmd.args.get(idx + 1) {
@@ -193,9 +193,9 @@ fn extract_clickhouse_query(cmd: &Command) -> Option<String> {
             return None;
         } else if arg.starts_with("-q") && arg.len() > 2 {
             // Handle -q"query" (no space)
-            return Some(arg[2..].to_string());
-        } else if arg.starts_with("--query=") {
-            return Some(arg[8..].to_string());
+            return Some(arg.strip_prefix("-q").unwrap_or(arg).to_string());
+        } else if let Some(query) = arg.strip_prefix("--query=") {
+            return Some(query.to_string());
         }
     }
     None

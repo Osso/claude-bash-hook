@@ -22,7 +22,7 @@ pub fn unwrap(cmd: &Command) -> Option<UnwrapResult> {
         return None;
     }
 
-    let contents = read_source_file(&path)?;
+    let contents = read_source_file(path)?;
 
     Some(UnwrapResult {
         inner_command: Some(contents),

@@ -170,10 +170,10 @@ fn extract_php_code(cmd: &Command) -> Option<&str> {
             return iter.next().map(|s| s.as_str());
         }
         // Handle -r"code" (no space)
-        if let Some(code) = arg.strip_prefix("-r") {
-            if !code.is_empty() {
-                return Some(code);
-            }
+        if let Some(code) = arg.strip_prefix("-r")
+            && !code.is_empty()
+        {
+            return Some(code);
         }
     }
 

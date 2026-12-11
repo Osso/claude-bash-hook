@@ -63,22 +63,20 @@ fn ask_if_target_protected(
     config: &Config,
     virtual_cwd: Option<&str>,
 ) -> Option<PermissionResult> {
-    if matches!(tar_mode(args), TarMode::Extract) {
-        if let Some(dir) = find_target_dir(args) {
-            if dest_protected(config, dir, virtual_cwd) {
-                return Some(ask(&format!("tar extracts into protected path {}", dir)));
-            }
-        }
+    if matches!(tar_mode(args), TarMode::Extract)
+        && let Some(dir) = find_target_dir(args)
+        && dest_protected(config, dir, virtual_cwd)
+    {
+        return Some(ask(&format!("tar extracts into protected path {}", dir)));
     }
-    if tar_is_create_like(args) {
-        if let Some(file) = find_archive_file(args) {
-            if dest_protected(config, file, virtual_cwd) {
-                return Some(ask(&format!(
-                    "tar writes archive to protected path {}",
-                    file
-                )));
-            }
-        }
+    if tar_is_create_like(args)
+        && let Some(file) = find_archive_file(args)
+        && dest_protected(config, file, virtual_cwd)
+    {
+        return Some(ask(&format!(
+            "tar writes archive to protected path {}",
+            file
+        )));
     }
     None
 }
@@ -129,10 +127,11 @@ fn find_archive_file(args: &[String]) -> Option<&str> {
         if arg.starts_with('-') && !arg.starts_with("--") && arg.len() > 2 && arg.ends_with('f') {
             return args.get(i + 1).map(String::as_str); // bundled -czf FILE
         }
-        if let Some(file) = arg.strip_prefix("-f") {
-            if !arg.starts_with("--") && !file.is_empty() {
-                return Some(file); // glued -fFILE
-            }
+        if let Some(file) = arg.strip_prefix("-f")
+            && !arg.starts_with("--")
+            && !file.is_empty()
+        {
+            return Some(file); // glued -fFILE
         }
         i += 1;
     }
@@ -142,12 +141,11 @@ fn find_archive_file(args: &[String]) -> Option<&str> {
 /// Check if cwd (real or virtual) is under /tmp/claude/
 fn is_cwd_safe(virtual_cwd: Option<&str>) -> bool {
     // First check virtual_cwd (from cd commands in the chain)
-    if let Some(vcwd) = virtual_cwd {
-        if let Some(resolved) = resolve_path(vcwd) {
-            if resolved.starts_with(SAFE_PREFIX) {
-                return true;
-            }
-        }
+    if let Some(vcwd) = virtual_cwd
+        && let Some(resolved) = resolve_path(vcwd)
+        && resolved.starts_with(SAFE_PREFIX)
+    {
+        return true;
     }
 
     // Fall back to actual cwd
@@ -156,12 +154,11 @@ fn is_cwd_safe(virtual_cwd: Option<&str>) -> bool {
 
 /// Check if current working directory is under /tmp/claude/
 fn is_cwd_under_tmp_claude() -> bool {
-    if let Ok(cwd) = std::env::current_dir() {
-        if let Some(cwd_str) = cwd.to_str() {
-            if let Some(resolved) = resolve_path(cwd_str) {
-                return resolved.starts_with(SAFE_PREFIX);
-            }
-        }
+    if let Ok(cwd) = std::env::current_dir()
+        && let Some(cwd_str) = cwd.to_str()
+        && let Some(resolved) = resolve_path(cwd_str)
+    {
+        return resolved.starts_with(SAFE_PREFIX);
     }
     false
 }
@@ -172,16 +169,16 @@ fn find_target_dir(args: &[String]) -> Option<&str> {
     while i < args.len() {
         let arg = &args[i];
 
-        if arg == "-C" || arg == "--directory" {
-            if let Some(dir) = args.get(i + 1) {
-                return Some(dir);
-            }
+        if (arg == "-C" || arg == "--directory")
+            && let Some(dir) = args.get(i + 1)
+        {
+            return Some(dir);
         }
 
-        if let Some(dir) = arg.strip_prefix("-C") {
-            if !dir.is_empty() {
-                return Some(dir);
-            }
+        if let Some(dir) = arg.strip_prefix("-C")
+            && !dir.is_empty()
+        {
+            return Some(dir);
         }
 
         if let Some(dir) = arg.strip_prefix("--directory=") {
@@ -271,11 +268,7 @@ fn is_safe_tmp_claude_path(path: &str) -> bool {
 
     // Must have something after /tmp/claude/
     let after_prefix = &resolved[SAFE_PREFIX.len()..];
-    if after_prefix.is_empty() || after_prefix.chars().all(|c| c == '/') {
-        return false;
-    }
-
-    true
+    !(after_prefix.is_empty() || after_prefix.chars().all(|c| c == '/'))
 }
 
 /// Resolve a path using realpath

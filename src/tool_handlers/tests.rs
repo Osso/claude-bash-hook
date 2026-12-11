@@ -1,5 +1,4 @@
 use super::*;
-use crate::ToolInput;
 
 mod pyrun;
 
@@ -24,23 +23,6 @@ fn check_main_thread_block_for_test(
     is_subagent: bool,
 ) -> bool {
     check_main_thread_block(hook_input, config, is_subagent, Harness::Codex)
-}
-
-impl Default for HookInput {
-    fn default() -> Self {
-        HookInput {
-            tool_name: String::new(),
-            tool_input: ToolInput::default(),
-            permission_mode: None,
-            access_mode: None,
-            approval_policy: None,
-            cwd: None,
-            session_id: None,
-            hook_event_name: None,
-            hook_event: None,
-            supports_updated_input: false,
-        }
-    }
 }
 
 #[test]

@@ -116,10 +116,10 @@ fn extract_python_code(cmd: &Command) -> Option<&str> {
             return iter.next().map(|s| s.as_str());
         }
         // Handle -c"code" (no space)
-        if let Some(code) = arg.strip_prefix("-c") {
-            if !code.is_empty() {
-                return Some(code);
-            }
+        if let Some(code) = arg.strip_prefix("-c")
+            && !code.is_empty()
+        {
+            return Some(code);
         }
     }
 
@@ -361,17 +361,17 @@ fn extract_string_arg(args: &str) -> Option<String> {
     let args = args.trim();
 
     // Try single quotes first
-    if let Some(start) = args.find('\'') {
-        if let Some(end) = args[start + 1..].find('\'') {
-            return Some(args[start + 1..start + 1 + end].to_string());
-        }
+    if let Some(start) = args.find('\'')
+        && let Some(end) = args[start + 1..].find('\'')
+    {
+        return Some(args[start + 1..start + 1 + end].to_string());
     }
 
     // Try double quotes
-    if let Some(start) = args.find('"') {
-        if let Some(end) = args[start + 1..].find('"') {
-            return Some(args[start + 1..start + 1 + end].to_string());
-        }
+    if let Some(start) = args.find('"')
+        && let Some(end) = args[start + 1..].find('"')
+    {
+        return Some(args[start + 1..start + 1 + end].to_string());
     }
 
     None
@@ -432,11 +432,10 @@ pub fn check_python_script(
     // Try -c flag first
     let code = if let Some(code) = extract_python_code(cmd) {
         code.to_string()
-    } else if let Some(full_cmd) = full_command {
+    } else {
+        let full_cmd = full_command?;
         // Try heredoc extraction
         extract_heredoc_code(full_cmd)?
-    } else {
-        return None;
     };
 
     Some(check_python_code(&code, cwd))

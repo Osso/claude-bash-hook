@@ -215,9 +215,9 @@ fn extract_external_call(
 
     let arg_strings: Vec<String> = args
         .iter()
-        .filter_map(|arg| match arg {
-            nu_protocol::ast::ExternalArgument::Regular(e) => Some(span_to_string(e.span, source)),
-            nu_protocol::ast::ExternalArgument::Spread(e) => Some(span_to_string(e.span, source)),
+        .map(|arg| match arg {
+            nu_protocol::ast::ExternalArgument::Regular(e) => span_to_string(e.span, source),
+            nu_protocol::ast::ExternalArgument::Spread(e) => span_to_string(e.span, source),
         })
         .collect();
 
@@ -294,7 +294,7 @@ fn first_real_parse_error(working_set: &StateWorkingSet<'_>) -> Option<String> {
     working_set
         .parse_errors
         .iter()
-        .find(|error| is_real_parse_error(error))
+        .find(is_real_parse_error)
         .map(|error| error.to_string())
 }
 

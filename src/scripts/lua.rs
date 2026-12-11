@@ -126,10 +126,10 @@ fn extract_lua_code(cmd: &Command) -> Option<&str> {
             return iter.next().map(|s| s.as_str());
         }
         // Handle -e"code" (no space)
-        if let Some(code) = arg.strip_prefix("-e") {
-            if !code.is_empty() {
-                return Some(code);
-            }
+        if let Some(code) = arg.strip_prefix("-e")
+            && !code.is_empty()
+        {
+            return Some(code);
         }
     }
 

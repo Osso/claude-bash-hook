@@ -4,6 +4,13 @@ use glob_match::glob_match;
 
 use super::{Config, ExecContext, Permission, PermissionResult};
 
+struct PathResolutionPattern<'a> {
+    cwd: Option<&'a str>,
+    rule_cwd: &'a str,
+    rule_opts: &'a [String],
+    exact: bool,
+}
+
 impl Config {
     /// Check a command against rules with an optional cwd override
     pub fn check_command_with_cwd(
@@ -95,11 +102,11 @@ impl Config {
     }
 
     /// Resolve default permission, reason, and suggestion based on context
-    fn resolve_default<'a>(
-        &'a self,
+    fn resolve_default(
+        &self,
         ctx: ExecContext,
         suggestion: Option<String>,
-    ) -> (&'a str, String, Option<String>) {
+    ) -> (&str, String, Option<String>) {
         if ctx.is_subagent {
             let perm = self.subagent_default.as_deref().unwrap_or(&self.default);
             (perm, "No matching rule".to_string(), suggestion)
@@ -147,11 +154,14 @@ impl Config {
         pattern: &str,
         name: &str,
         args: &[String],
-        cwd: Option<&str>,
-        rule_cwd: &str,
-        rule_opts: &[String],
-        exact: bool,
+        resolution: PathResolutionPattern<'_>,
     ) -> bool {
+        let PathResolutionPattern {
+            cwd,
+            rule_cwd,
+            rule_opts,
+            exact,
+        } = resolution;
         let Some(cwd) = cwd else {
             return false;
         };
@@ -466,10 +476,12 @@ impl Config {
                 pattern,
                 name,
                 args,
-                cwd,
-                rule_cwd,
-                &rule.opts_with_args,
-                rule.exact,
+                PathResolutionPattern {
+                    cwd,
+                    rule_cwd,
+                    rule_opts: &rule.opts_with_args,
+                    exact: rule.exact,
+                },
             );
         }
 

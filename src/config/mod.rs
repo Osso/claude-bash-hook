@@ -22,18 +22,13 @@ mod tests_npm;
 mod tests_overrides;
 
 /// Permission levels (ordered by restrictiveness)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum Permission {
     Allow = 0,
     Passthrough = 1,
+    #[default]
     Ask = 2,
     Deny = 3,
-}
-
-impl Default for Permission {
-    fn default() -> Self {
-        Permission::Ask
-    }
 }
 
 /// Result of checking a command against rules
@@ -399,9 +394,9 @@ fn is_command_position(bytes: &[u8], index: usize) -> bool {
 }
 
 fn has_command_boundary_after(bytes: &[u8], index: usize, from_len: usize) -> bool {
-    bytes.get(index + from_len).map_or(true, |&b| {
-        b.is_ascii_whitespace() || matches!(b, b';' | b'|' | b'&' | b')' | b'>')
-    })
+    bytes
+        .get(index + from_len)
+        .is_none_or(|&b| b.is_ascii_whitespace() || matches!(b, b';' | b'|' | b'&' | b')' | b'>'))
 }
 
 impl Config {
@@ -453,13 +448,12 @@ impl Config {
         let mut best_match: Option<&str> = None;
         for prefix in &rewrite.prefixes {
             // Must match at word boundary: "git" matches "git status" but not "github"
-            if trimmed == prefix.as_str()
+            if (trimmed == prefix.as_str()
                 || (trimmed.starts_with(prefix.as_str())
-                    && trimmed.as_bytes().get(prefix.len()) == Some(&b' '))
+                    && trimmed.as_bytes().get(prefix.len()) == Some(&b' ')))
+                && best_match.is_none_or(|b| prefix.len() > b.len())
             {
-                if best_match.map_or(true, |b| prefix.len() > b.len()) {
-                    best_match = Some(prefix);
-                }
+                best_match = Some(prefix);
             }
         }
 

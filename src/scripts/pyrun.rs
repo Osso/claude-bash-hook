@@ -383,13 +383,15 @@ fn analyze_call(
     analyze_named_call(
         call,
         function,
-        &arguments,
-        context.source,
-        context.config,
-        context.virtual_cwd,
-        context.initial_cwd,
-        context.execution,
-        state,
+        NamedCallContext {
+            args: &arguments,
+            source: context.source,
+            config: context.config,
+            virtual_cwd: context.virtual_cwd,
+            initial_cwd: context.initial_cwd,
+            ctx: context.execution,
+            state,
+        },
     )
 }
 
@@ -404,17 +406,30 @@ fn analyze_local_text_call(
     Some(ask("unsupported call on local text string".to_string()))
 }
 
+struct NamedCallContext<'a> {
+    args: &'a [Node<'a>],
+    source: &'a [u8],
+    config: &'a Config,
+    virtual_cwd: Option<&'a str>,
+    initial_cwd: Option<&'a str>,
+    ctx: ExecContext,
+    state: &'a ScopeState,
+}
+
 fn analyze_named_call(
     call: Node<'_>,
     function: Node<'_>,
-    arguments: &[Node<'_>],
-    source: &[u8],
-    config: &Config,
-    virtual_cwd: Option<&str>,
-    initial_cwd: Option<&str>,
-    ctx: ExecContext,
-    state: &ScopeState,
+    context: NamedCallContext<'_>,
 ) -> Option<PermissionResult> {
+    let NamedCallContext {
+        args: arguments,
+        source,
+        config,
+        virtual_cwd,
+        initial_cwd,
+        ctx,
+        state,
+    } = context;
     let Some(path) = dotted_path(function, source) else {
         return analyze_dynamic_call(function, arguments, source);
     };

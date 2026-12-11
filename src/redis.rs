@@ -198,7 +198,7 @@ fn is_read_only(redis_cmd: &str) -> bool {
 
     // Check if first word matches (for simple commands)
     let first_word = upper.split_whitespace().next().unwrap_or("");
-    READ_ONLY_COMMANDS.iter().any(|c| *c == first_word)
+    READ_ONLY_COMMANDS.contains(&first_word)
 }
 
 /// Check if a redis-cli or valkey-cli command is read-only

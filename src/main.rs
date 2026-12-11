@@ -44,7 +44,7 @@ pub(crate) use analysis::analyze_command;
 mod mysql_gc_tests;
 
 /// Input from Claude Code hook
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 struct HookInput {
     #[serde(default)]
     tool_name: String,
@@ -507,7 +507,7 @@ fn analyze_and_resolve_with_classifier(
         is_subagent: hook_input
             .session_id
             .as_deref()
-            .is_some_and(|sid| subagent_tracker::has_active_subagents(sid)),
+            .is_some_and(subagent_tracker::has_active_subagents),
         bypass: bypass_mode(hook_input.effective_permission_mode()),
     };
     let access_mode = hook_input.access_mode().map(str::to_string);

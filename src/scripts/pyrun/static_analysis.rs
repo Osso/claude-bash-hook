@@ -313,10 +313,7 @@ pub(super) fn builder_cwd_after_call(
 ) -> Result<Option<String>, CommandCwdError> {
     let mut current = call;
     let mut cwd = None;
-    loop {
-        let Some(attribute) = current.parent() else {
-            break;
-        };
+    while let Some(attribute) = current.parent() {
         if attribute.kind() != "attribute"
             || !same_node(attribute.child_by_field_name("object"), Some(current))
         {
