@@ -397,57 +397,89 @@ fn check_single_command(
     config: &Config,
     context: CheckContext<'_>,
 ) -> PermissionResult {
-    let CheckContext {
-        ctx,
-        virtual_cwd,
-        initial_cwd,
-        has_uncertain_flow,
-        piped_query,
-        full_command,
-        is_remote,
-        depth: _,
-    } = context;
-    if let Some(result) = check_docker_compose(cmd, is_remote) {
+    if let Some(result) = check_docker_compose(cmd, context.is_remote) {
         return result;
     }
     if let Some(result) = check_wrapper(cmd, config, context) {
         return result;
     }
-    if !is_remote && let Some(result) = check_inplace_edit(cmd) {
+    if !context.is_remote
+        && let Some(result) = check_inplace_edit(cmd)
+    {
         return result;
     }
+    if let Some(result) = check_filesystem_and_git_guards(cmd, config, context) {
+        return result;
+    }
+    if let Some(result) = check_builtin_rules(cmd, config, context) {
+        return result;
+    }
+    config.check_command_with_cwd(&cmd.name, &cmd.args, context.initial_cwd, context.ctx)
+}
+
+/// Filesystem write-guards and restrictive Git safety checks, which must run
+/// before allow rules so a protected destination forces a prompt.
+fn check_filesystem_and_git_guards(
+    cmd: &analyzer::Command,
+    config: &Config,
+    context: CheckContext<'_>,
+) -> Option<PermissionResult> {
+    let CheckContext {
+        virtual_cwd,
+        initial_cwd,
+        has_uncertain_flow,
+        ..
+    } = context;
     // Filesystem write-guards run before allow rules so a protected destination
     // (e.g. `cp`/`mv` into /usr) forces a prompt even though `cp`/`mv` are
     // otherwise allow-listed. Unprotected paths return None and fall through.
     if let Some(result) =
         check_filesystem(cmd, config, virtual_cwd, initial_cwd, has_uncertain_flow)
     {
-        return result;
+        return Some(result);
     }
     // Restrictive Git safety checks must precede generic and cwd allow rules.
     // Leave built-in allowances below the rules to preserve their precedence.
     if let Some(result) = check_git_special(cmd, config, initial_cwd)
         && result.permission > Permission::Allow
     {
-        return result;
+        return Some(result);
     }
+    None
+}
+
+/// Built-in checks applied after the filesystem and Git guards.
+fn check_builtin_rules(
+    cmd: &analyzer::Command,
+    config: &Config,
+    context: CheckContext<'_>,
+) -> Option<PermissionResult> {
+    let CheckContext {
+        ctx,
+        virtual_cwd,
+        initial_cwd,
+        piped_query,
+        full_command,
+        is_remote,
+        ..
+    } = context;
     if let Some(result) = check_cwd_rules(cmd, config, ctx, virtual_cwd, initial_cwd, is_remote) {
-        return result;
+        return Some(result);
     }
     if let Some(result) = check_database(cmd, config, piped_query) {
-        return result;
+        return Some(result);
     }
     if let Some(result) = check_scripting(cmd, config, ctx, virtual_cwd, initial_cwd, full_command)
     {
-        return result;
+        return Some(result);
     }
     if let Some(result) = check_git_special(cmd, config, initial_cwd) {
-        return result;
+        return Some(result);
     }
     if let Some(result) = check_misc(cmd, config, ctx, virtual_cwd, initial_cwd) {
-        return result;
+        return Some(result);
     }
-    config.check_command_with_cwd(&cmd.name, &cmd.args, initial_cwd, ctx)
+    None
 }
 
 fn check_docker_compose(cmd: &analyzer::Command, is_remote: bool) -> Option<PermissionResult> {
